@@ -1,133 +1,370 @@
-#include <xc.h>
-#include <stdlib.h>
+// PIC18F4550 Configuration Bit Settings
 
-// Configuración de fusibles PIC18F4550 (Cristal 4 MHz)
-#pragma config PLLDIV = 1
-#pragma config CPUDIV = OSC1_PLL2
-#pragma config USBDIV = 1
-#pragma config FOSC = HS
-#pragma config FCMEN = OFF
-#pragma config IESO = OFF
-#pragma config PWRT = OFF
-#pragma config BOR = OFF
-#pragma config VREGEN = OFF
-#pragma config WDT = OFF
-#pragma config PBADEN = OFF
-#pragma config MCLRE = ON
-#pragma config LVP = OFF
-#pragma config XINST = OFF
+// 'C' source line config statements
+
+// CONFIG1L
+#pragma config PLLDIV = 1       // PLL Prescaler Selection bits (No prescale (4 MHz oscillator input drives PLL directly))
+#pragma config CPUDIV = OSC1_PLL2// System Clock Postscaler Selection bits ([Primary Oscillator Src: /1][96 MHz PLL Src: /2])
+#pragma config USBDIV = 1       // USB Clock Selection bit (used in Full-Speed USB mode only; UCFG:FSEN = 1) (USB clock source comes directly from the primary oscillator block with no postscale)
+
+// CONFIG1H
+#pragma config FOSC = HS        // Oscillator Selection bits (HS oscillator (HS))
+#pragma config FCMEN = OFF      // Fail-Safe Clock Monitor Enable bit (Fail-Safe Clock Monitor disabled)
+#pragma config IESO = OFF       // Internal/External Oscillator Switchover bit (Oscillator Switchover mode disabled)
+
+// CONFIG2L
+#pragma config PWRT = OFF       // Power-up Timer Enable bit (PWRT disabled)
+#pragma config BOR = OFF        // Brown-out Reset Enable bits (Brown-out Reset disabled in hardware and software)
+#pragma config BORV = 3         // Brown-out Reset Voltage bits (Minimum setting 2.05V)
+#pragma config VREGEN = OFF     // USB Voltage Regulator Enable bit (USB voltage regulator disabled)
+
+// CONFIG2H
+#pragma config WDT = OFF        // Watchdog Timer Enable bit (WDT disabled (control is placed on the SWDTEN bit))
+#pragma config WDTPS = 32768    // Watchdog Timer Postscale Select bits (1:32768)
+
+// CONFIG3H
+#pragma config CCP2MX = ON      // CCP2 MUX bit (CCP2 input/output is multiplexed with RC1)
+#pragma config PBADEN = OFF     // PORTB A/D Enable bit (PORTB<4:0> pins are configured as digital I/O on Reset)
+#pragma config LPT1OSC = OFF    // Low-Power Timer 1 Oscillator Enable bit (Timer1 configured for higher power operation)
+#pragma config MCLRE = ON       // MCLR Pin Enable bit (MCLR pin enabled; RE3 input pin disabled)
+
+// CONFIG4L
+#pragma config STVREN = ON      // Stack Full/Underflow Reset Enable bit (Stack full/underflow will cause Reset)
+#pragma config LVP = OFF        // Single-Supply ICSP Enable bit (Single-Supply ICSP disabled)
+#pragma config ICPRT = OFF      // Dedicated In-Circuit Debug/Programming Port (ICPORT) Enable bit (ICPORT disabled)
+#pragma config XINST = OFF      // Extended Instruction Set Enable bit (Instruction set extension and Indexed Addressing mode disabled (Legacy mode))
+
+// CONFIG5L
+#pragma config CP0 = OFF        // Code Protection bit (Block 0 (000800-001FFFh) is not code-protected)
+#pragma config CP1 = OFF        // Code Protection bit (Block 1 (002000-003FFFh) is not code-protected)
+#pragma config CP2 = OFF        // Code Protection bit (Block 2 (004000-005FFFh) is not code-protected)
+#pragma config CP3 = OFF        // Code Protection bit (Block 3 (006000-007FFFh) is not code-protected)
+
+// CONFIG5H
+#pragma config CPB = OFF        // Boot Block Code Protection bit (Boot block (000000-0007FFh) is not code-protected)
+#pragma config CPD = OFF        // Data EEPROM Code Protection bit (Data EEPROM is not code-protected)
+
+// CONFIG6L
+#pragma config WRT0 = OFF       // Write Protection bit (Block 0 (000800-001FFFh) is not write-protected)
+#pragma config WRT1 = OFF       // Write Protection bit (Block 1 (002000-003FFFh) is not write-protected)
+#pragma config WRT2 = OFF       // Write Protection bit (Block 2 (004000-005FFFh) is not write-protected)
+#pragma config WRT3 = OFF       // Write Protection bit (Block 3 (006000-007FFFh) is not write-protected)
+
+// CONFIG6H
+#pragma config WRTC = OFF       // Configuration Register Write Protection bit (Configuration registers (300000-3000FFh) are not write-protected)
+#pragma config WRTB = OFF       // Boot Block Write Protection bit (Boot block (000000-0007FFh) is not write-protected)
+#pragma config WRTD = OFF       // Data EEPROM Write Protection bit (Data EEPROM is not write-protected)
+
+// CONFIG7L
+#pragma config EBTR0 = OFF      // Table Read Protection bit (Block 0 (000800-001FFFh) is not protected from table reads executed in other blocks)
+#pragma config EBTR1 = OFF      // Table Read Protection bit (Block 1 (002000-003FFFh) is not protected from table reads executed in other blocks)
+#pragma config EBTR2 = OFF      // Table Read Protection bit (Block 2 (004000-005FFFh) is not protected from table reads executed in other blocks)
+#pragma config EBTR3 = OFF      // Table Read Protection bit (Block 3 (006000-007FFFh) is not protected from table reads executed in other blocks)
+
+// CONFIG7H
+#pragma config EBTRB = OFF      // Boot Block Table Read Protection bit (Boot block (000000-0007FFh) is not protected from table reads executed in other blocks)
+
+// #pragma config statements should precede project file includes.
+// Use project enums instead of #define for ON and OFF.
+
+#include <xc.h>
+#include <stdlib.h> 
+#include "lcd.h"
+#include "eeprom.h"
+#include <stdio.h>
 
 #define _XTAL_FREQ 4000000
+#define POT_MIN 340
+#define POT_MAX 682
 
-// Variables globales del juego
+// VARIABLES DEL JUEGO
 int modo = 0; 
 int boton_modo = 0;
-int saludo_dado = 0; // Controla que "Hola Elias" suene solo la primera vez
+int nivel_vol = 2;// Volumen 1 BAJO, 2 MEDIO, 3 ALTO
 int led_act = 0;    
 int led_viejo = 0;
 int hay_led_viejo = 0;
 int led1 = 0;
 int led2 = 0;
-int led_anterior = 0;
-int hay_led_anterior = 0;
 int racha = 0;
+int espera = 0;
 
-// ==========================================================
-// COMUNICACIÓN SERIAL BÁSICA (PIN RC6 -> RX DEL DFPLAYER)
-// ==========================================================
+//1 Derecha, 2 Izquierda ,0 Nada
+int dir_pot_act = 0;
 
-void iniciar_serial_basico(void) {
-    TRISC6 = 1;
-    TRISC7 = 1;
-    TXSTA = 0x24; // Activa transmisión
-    RCSTA = 0x90; // Activa puerto serial en RC6
-    SPBRG = 25;   // Velocidad 9600 baudios a 4 MHz
+// Record para Modo 4
+int tiempo_actual = 0;
+int record_actual = 0;
+
+// Inicializa modulo ADC , AN0 y AN1 analogicos
+void Init_ADC_Module() {
+    ADFM = 1; // Resultado justificado a la derecha
+
+    CHS3 = 0; // Canal AN0
+    CHS2 = 0;
+    CHS1 = 0;
+    CHS0 = 0;
+
+    VCFG1 = 0; 
+    VCFG0 = 0; 
+
+    PCFG3 = 1; // Solo AN0 y AN1 analogicos
+    PCFG2 = 1;
+    PCFG1 = 0;
+    PCFG0 = 1;
+
+    ADCS2 = 0; 
+    ADCS1 = 1;
+    ADCS0 = 0;
+
+    ADON = 1; // Enciende modulo ADC
 }
 
-// Manda 1 byte usando int y espera 2 ms a que termine de salir
+int leer_potenciometro(int num) {
+    if (num == 11) {
+        CHS3= 0; CHS2= 0; CHS1= 0; CHS0= 0; // AN0
+    }
+    if (num == 12) {
+        CHS3= 0; CHS2= 0; CHS1= 0; CHS0= 1; // AN1
+    }
+    GO_DONE = 1; // Inicia la conversion
+    while (GO_DONE) { // Espera a que termine 
+    }
+
+    return (int)(ADRESH * 256.0 + ADRESL);
+}
+
+void poner_tiempo(int fila, int col, int t) {
+    char txt[16];
+    if (t < 0) t = 0;
+
+    int seg = t / 100;
+    int cen = t % 100;
+    if (seg > 99) seg = 99;
+
+    sprintf(txt, "%02d.%02d s   ", seg, cen);
+    LCD_String_xy(fila, col, txt);
+}
+void poner_record() {
+    if (record_actual == 0)
+        LCD_String_xy(4, 0, "Sin record");
+    else
+        poner_tiempo(4, 0, record_actual);
+}
+
 void enviar_byte(int dato) {
+    while (TRMT == 0);
     TXREG = dato;
-    __delay_ms(2);
 }
 
-// Manda los 10 bytes directos al DFPlayer según la pista
+void poner_volumen() {
+    if (nivel_vol == 1) { // Bajo 12
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x06); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x0C); enviar_byte(0xFE); enviar_byte(0xE9); enviar_byte(0xEF);
+        LCD_String_xy(4, 0, "VOLUMEN: BAJO   ");
+    }
+    if (nivel_vol == 2) { // Medio 20
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x06); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x14); enviar_byte(0xFE); enviar_byte(0xE1); enviar_byte(0xEF);
+        LCD_String_xy(4, 0, "VOLUMEN: MEDIO  ");
+    }
+    if (nivel_vol == 3) { // Alto 30
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x06); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x1E); enviar_byte(0xFE); enviar_byte(0xD7); enviar_byte(0xEF);
+        LCD_String_xy(4, 0, "VOLUMEN: ALTO   ");
+    }
+    __delay_ms(40);
+}
+
 void reproducir_mp3(int pista) {
-    if (pista == 0) { // Volumen al 100% (30 de 30 -> 0x1E)
+    if (pista == 0) { // Volumen 30
         enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x06); enviar_byte(0x00);
         enviar_byte(0x00); enviar_byte(0x1E); enviar_byte(0xFE); enviar_byte(0xD7); enviar_byte(0xEF);
     }
-    if (pista == 1) { // 0001.mp3 -> Acierto
+    if (pista == 1) { // Acierto 
         enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
         enviar_byte(0x00); enviar_byte(0x01); enviar_byte(0xFE); enviar_byte(0xF7); enviar_byte(0xEF);
     }
-    if (pista == 2) { // 0002.mp3 -> Error
+    if (pista == 2) { // Error 
         enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
         enviar_byte(0x00); enviar_byte(0x02); enviar_byte(0xFE); enviar_byte(0xF6); enviar_byte(0xEF);
     }
-    if (pista == 3) { // 0003.mp3 -> Racha (5 aciertos)
+    if (pista == 3) { // Racha 5 
         enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
         enviar_byte(0x00); enviar_byte(0x03); enviar_byte(0xFE); enviar_byte(0xF5); enviar_byte(0xEF);
     }
-    if (pista == 4) { // 0004.mp3 -> Voz: Izquierda
+    if (pista == 4) { // Izquierda 
         enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
         enviar_byte(0x00); enviar_byte(0x04); enviar_byte(0xFE); enviar_byte(0xF4); enviar_byte(0xEF);
     }
-    if (pista == 5) { // 0005.mp3 -> Voz: En medio
+    if (pista == 5) { // En medio 
         enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
         enviar_byte(0x00); enviar_byte(0x05); enviar_byte(0xFE); enviar_byte(0xF3); enviar_byte(0xEF);
     }
-    if (pista == 6) { // 0006.mp3 -> Voz: Derecha
+    if (pista == 6) { // Derecha 
         enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
         enviar_byte(0x00); enviar_byte(0x06); enviar_byte(0xFE); enviar_byte(0xF2); enviar_byte(0xEF);
     }
-    if (pista == 7) { // 0007.mp3 -> Voz: Subir de nivel
+    if (pista == 7) { // Subir nivel 
         enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
         enviar_byte(0x00); enviar_byte(0x07); enviar_byte(0xFE); enviar_byte(0xF1); enviar_byte(0xEF);
     }
-    if (pista == 8) { // 0008.mp3 -> Voz: Hola Elias
+    if (pista == 8) { // Hola elias 
         enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
         enviar_byte(0x00); enviar_byte(0x08); enviar_byte(0xFE); enviar_byte(0xF0); enviar_byte(0xEF);
     }
-    if (pista == 9) { // 0009.mp3 -> Voz: Modo 1
+    if (pista == 9) { // Modo 1
         enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
         enviar_byte(0x00); enviar_byte(0x09); enviar_byte(0xFE); enviar_byte(0xEF); enviar_byte(0xEF);
     }
-    if (pista == 10) { // 0010.mp3 -> Voz: Modo 2
+    if (pista == 10) { // Modo 2 
         enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
         enviar_byte(0x00); enviar_byte(0x0A); enviar_byte(0xFE); enviar_byte(0xEE); enviar_byte(0xEF);
     }
+    if (pista == 11) { // 3 2 1 ya 
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x0B); enviar_byte(0xFE); enviar_byte(0xED); enviar_byte(0xEF);
+    }
+    if (pista == 12) { // Nuevo record 
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x0C); enviar_byte(0xFE); enviar_byte(0xEC); enviar_byte(0xEF);
+    }
+    if (pista == 13) { // Modo 4 
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x0D); enviar_byte(0xFE); enviar_byte(0xEB); enviar_byte(0xEF);
+    }
+    if (pista == 14) { // En medio rojo 
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x0E); enviar_byte(0xFE); enviar_byte(0xEA); enviar_byte(0xEF);
+    }
+    if (pista == 15) { // En medio amarillo 
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x0F); enviar_byte(0xFE); enviar_byte(0xE9); enviar_byte(0xEF);
+    }
+    if (pista == 16) { // En medio verde 
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x10); enviar_byte(0xFE); enviar_byte(0xE8); enviar_byte(0xEF);
+    }
+    if (pista == 17) { // En medio azul
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x11); enviar_byte(0xFE); enviar_byte(0xE7); enviar_byte(0xEF);
+    }
+    if (pista == 18) { // Izquierda rojo 
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x12); enviar_byte(0xFE); enviar_byte(0xE6); enviar_byte(0xEF);
+    }
+    if (pista == 19) { // Izquierda blanco 
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x13); enviar_byte(0xFE); enviar_byte(0xE5); enviar_byte(0xEF);
+    }
+    if (pista == 20) { // Izquierda verde 
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x14); enviar_byte(0xFE); enviar_byte(0xE4); enviar_byte(0xEF);
+    }
+    if (pista == 21) { // Derecha azul 
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x15); enviar_byte(0xFE); enviar_byte(0xE3); enviar_byte(0xEF);
+    }
+    if (pista == 22) { // Derecha amarillo (0022.mp3)
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x16); enviar_byte(0xFE); enviar_byte(0xE2); enviar_byte(0xEF);
+    }
+    if (pista == 23) { // Derecha blanco 
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x17); enviar_byte(0xFE); enviar_byte(0xE1); enviar_byte(0xEF);
+    }
+    if (pista == 24) { // Modo 3 mixto 
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x18); enviar_byte(0xFE); enviar_byte(0xE0); enviar_byte(0xEF);
+    }
+    if (pista == 25) { // Potenciometros 11 y 12 
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x19); enviar_byte(0xFE); enviar_byte(0xDF); enviar_byte(0xEF);
+    }
+    if (pista == 26) { // Extra record 
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x1A); enviar_byte(0xFE); enviar_byte(0xDE); enviar_byte(0xEF);
+    }
+    if (pista == 27) { // Gira izquierda
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x1B); enviar_byte(0xFE); enviar_byte(0xDD); enviar_byte(0xEF);
+    }
+    if (pista == 28) { // Gira derecha 
+        enviar_byte(0x7E); enviar_byte(0xFF); enviar_byte(0x06); enviar_byte(0x03); enviar_byte(0x00);
+        enviar_byte(0x00); enviar_byte(0x1C); enviar_byte(0xFE); enviar_byte(0xDC); enviar_byte(0xEF);
+    }
+    __delay_ms(40);
 }
 
-// ==========================================================
+void apagar_leds() {
+    PORTD = 0x00;
+    RC0 = 0;
+    RC1 = 0;
+    RA2 = 0;
+    RA3 = 0;
+}
+
+void encender_todos_leds() {
+    PORTD = 0xFF;
+    RC0 = 1;
+    RC1 = 1;
+    RA2 = 1;
+    RA3 = 1;
+}
+
+void poner_led(int num, int estado) {
+    if (num == 0) RD0 = estado;
+    if (num == 1) RD1 = estado;
+    if (num == 2) RD2 = estado;
+    if (num == 3) RD3 = estado;
+    if (num == 4) RD4 = estado;
+    if (num == 5) RD5 = estado;
+    if (num == 6) RD6 = estado;
+    if (num == 7) RD7 = estado;
+    if (num == 8) RC0 = estado;
+    if (num == 9) RC1 = estado;
+    if (num == 10) RA2 = estado;
+    if (num == 11) RA3 = estado;
+}
 
 void decir_zona(int led) {
-    // En medio: LEDs 1, 2, 3 y 4 (índices 0, 1, 2 y 3)
-    if (led <= 3) { reproducir_mp3(5); }
+    dir_pot_act = 0;
 
-    // Izquierda: LEDs 5, 7 y 9 (índices 4, 6 y 8)
-    if (led == 4) { reproducir_mp3(4); }
-    if (led == 6) { reproducir_mp3(4); }
-    if (led == 8) { reproducir_mp3(4); }
+    if (led == 0) reproducir_mp3(14);
+    if (led == 1) reproducir_mp3(15);
+    if (led == 2) reproducir_mp3(16);
+    if (led == 3) reproducir_mp3(17);
 
-    // Derecha: LEDs 6, 8 y 10 (índices 5, 7 y 9)
-    if (led == 5) { reproducir_mp3(6); }
-    if (led == 7) { reproducir_mp3(6); }
-    if (led == 9) { reproducir_mp3(6); }
+    if (led == 4) reproducir_mp3(18);
+    if (led == 6) reproducir_mp3(19);
+    if (led == 8) reproducir_mp3(20);
+
+    if (led == 5) reproducir_mp3(21);
+    if (led == 7) reproducir_mp3(22);
+    if (led == 9) reproducir_mp3(23);
+
+    if (led == 10) {
+        if (leer_potenciometro(11) < 512) {
+            dir_pot_act = 1;
+            reproducir_mp3(28);
+        } else {
+            dir_pot_act = 2;
+            reproducir_mp3(27);
+        }
+    }
+
+    if (led == 11) {
+        if (leer_potenciometro(12) < 512) {
+            dir_pot_act = 1;
+            reproducir_mp3(28);
+        } else {
+            dir_pot_act = 2;
+            reproducir_mp3(27);
+        }
+    }
 }
 
-void apagar_leds(void) {
-    PORTD = 0x00;
-    RC0 = 0; // LED 9
-    RC1 = 0; // LED 10
-}
-
-void encender_todos_leds(void) {
-    PORTD = 0xFF; // LEDs 1 a 8
-    RC0 = 1;      // LED 9
-    RC1 = 1;      // LED 10
-}
-
-void animacion_subir_nivel(void) {
+void animacion_subir_nivel() {
     apagar_leds();
     __delay_ms(100);
 
@@ -148,75 +385,36 @@ void animacion_subir_nivel(void) {
     __delay_ms(150);
 }
 
-void sonido_bien(void) {
+void sonido_bien() {
     racha = racha + 1;
+    espera = 0;
 
-    if (racha > 0 && racha % 10 == 0) {
-        reproducir_mp3(7); // Voz de subir de nivel
+    if (racha == 10 || racha == 20 || racha == 30) {
+        reproducir_mp3(7);
         animacion_subir_nivel();
     } else {
         if (racha == 5) {
-            reproducir_mp3(3); // Racha de 5
-            __delay_ms(1200);  // Espera a que termine el audio de racha antes de decir la siguiente dirección
-        } else {
-            reproducir_mp3(1); // Acierto
-        }
+            reproducir_mp3(3);
+            __delay_ms(1200);
+        } else
+            reproducir_mp3(1);
     }
 }
 
-void sonido_mal(void) {
+void sonido_mal() {
     racha = 0;
-    reproducir_mp3(2); // Error en el DFPlayer
+    reproducir_mp3(2);
 }
 
-void config_int(void) {
-    INTEDG0 = 0;    
-    INT0IF = 0;     
-    INT0IE = 1;     
-    GIE = 1;        
-}
-
-void __interrupt() ISR(void) {
+void __interrupt() ISR() {
     if (INT0IF == 1) {
         if (RB0 == 0) {
             modo = modo + 1;
-            if (modo > 2) {
-                modo = 0;
-            }
+            if (modo > 4) modo = 0;
             boton_modo = 1;
             racha = 0;
         }
         INT0IF = 0;
-    }
-}
-
-void prender_led(int num) {
-    switch(num) {
-        case 0: RD0 = 1; break;
-        case 1: RD1 = 1; break;
-        case 2: RD2 = 1; break;
-        case 3: RD3 = 1; break;
-        case 4: RD4 = 1; break;
-        case 5: RD5 = 1; break;
-        case 6: RD6 = 1; break;
-        case 7: RD7 = 1; break;
-        case 8: RC0 = 1; break;
-        case 9: RC1 = 1; break;
-    }
-}
-
-void apagar_led(int num) {
-    switch(num) {
-        case 0: RD0 = 0; break;
-        case 1: RD1 = 0; break;
-        case 2: RD2 = 0; break;
-        case 3: RD3 = 0; break;
-        case 4: RD4 = 0; break;
-        case 5: RD5 = 0; break;
-        case 6: RD6 = 0; break;
-        case 7: RD7 = 0; break;
-        case 8: RC0 = 0; break;
-        case 9: RC1 = 0; break;
     }
 }
 
@@ -229,73 +427,168 @@ int leer_boton(int num) {
         case 4: return (RB5 == 0);
         case 5: return (RB6 == 0);
         case 6: return (RB7 == 0);
-        case 7: return (RA0 == 0);
-        case 8: return (RA1 == 0);
-        case 9: return (RA2 == 0);
+        case 7: return (RC4 == 0);
+        case 8: return (RC5 == 0);
+        case 9: return (RC7 == 0);
     }
     return 0;
 }
 
-void main(void) {
+int leer_entrada(int num) {
+    if (num >= 0 && num <= 9) {
+        return leer_boton(num);
+    }
+    if (num == 10 && led_act == 10) {
+        int val = leer_potenciometro(11);
+        if (dir_pot_act == 1 && val >= POT_MAX) return 1;
+        if (dir_pot_act == 2 && val <= POT_MIN) return 1;
+    }
+    if (num == 11 && led_act == 11) {
+        int val = leer_potenciometro(12);
+        if (dir_pot_act == 1 && val >= POT_MAX) return 1;
+        if (dir_pot_act == 2 && val <= POT_MIN) return 1;
+    }
+    return 0;
+}
 
-    ADCON1 = 0x0F; // Entradas digitales
+void pausa_menu() {
+    int t = 0;
+    while (t < 150 && modo == 0 && boton_modo == 0) {    // Presionar Botones 2, 9 , 7, 5 Borra record
+        if (leer_boton(4) == 1 && leer_boton(6) == 1 && leer_boton(1) == 1 && leer_boton(8) == 1) {
+            escribir_eeprom(0, 255);
+            escribir_eeprom(1, 255);
+            record_actual = 0;
+
+            LCD_Clear();
+            LCD_String_xy(2, 2, "RECORD BORRADO!");
+            reproducir_mp3(2);
+            __delay_ms(1500);
+
+            LCD_Clear();
+            LCD_String_xy(1, 0, "SELECCIONA MODO:");
+            LCD_String_xy(2, 0, "1:AZAR   2:SEGUIDOR");
+            LCD_String_xy(3, 0, "3:MIXTO  4:TIEMPO");
+            poner_volumen();
+        } else {
+            if (leer_boton(0) == 1) { // Boton 1 ,rojo en medio, BAJA VOLUMEN
+                if (nivel_vol > 1) nivel_vol = nivel_vol - 1;
+                poner_volumen();
+                reproducir_mp3(1);
+                __delay_ms(250);
+            }
+            if (leer_boton(1) == 1) { //Boton 2, amarillo en medio, SUBE VOLUMEN
+                if (nivel_vol < 3) nivel_vol = nivel_vol + 1;
+                poner_volumen();
+                reproducir_mp3(1);
+                __delay_ms(250);
+            }
+        }
+        __delay_ms(10);
+        t = t + 10;
+    }
+}
+
+void main() {
+
+    // Inicializa ADC y comparadores
+    Init_ADC_Module();
+    CMCON = 0x07;
+
+    // USB apagado para usar RC4 y RC5
+    USBEN = 0;
+    UTRDIS = 1;
+
+    // Potenciometros
+    TRISA0 = 1;
+    TRISA1 = 1;
 
     // Botones
-    TRISB0 = 1; // Modo
+    TRISB0 = 1;
     TRISB1 = 1; TRISB2 = 1; TRISB3 = 1; TRISB4 = 1;
     TRISB5 = 1; TRISB6 = 1; TRISB7 = 1;
-    TRISA0 = 1; TRISA1 = 1; TRISA2 = 1;
+    TRISC7 = 1;
 
     // LEDs
     TRISD = 0x00;
     TRISC0 = 0;
     TRISC1 = 0;
-
-    // Arranca el serial básico y fija volumen al 100% (30) en el DFPlayer
-    iniciar_serial_basico();
-    __delay_ms(600);
-    reproducir_mp3(0); // Volumen 100%
-    __delay_ms(100);
+    TRISA2 = 0;
+    TRISA3 = 0;
 
     apagar_leds();
-    config_int();
+    encender_todos_leds();
+    __delay_ms(3000);
+    apagar_leds();
+
+    cargar_record();
+    LCD_Init();
+
+    // UART dfplayer a 9600 
+    TRISC6 = 1;
+    TXSTA = 0x24;
+    RCSTA = 0x80;
+    SPBRG = 25;
+
+    __delay_ms(500);
+    poner_volumen();
+    reproducir_mp3(8);
+
+    // Interrupcion INT0
+    INTEDG0 = 0;    
+    INT0IF = 0;     
+    INT0IE = 1;     
+    GIE = 1;        
 
     while (1) {
 
-        // Modo 0: Reposo
+        // Modo 0 reposo
         if (modo == 0) {
             apagar_leds();
             boton_modo = 0;
 
-            if (saludo_dado == 0) {
-                reproducir_mp3(8); // 0008.mp3 -> "Hola Elias" solo la primera vez
-                saludo_dado = 1;
-            }
+            LCD_Clear();
+            LCD_String_xy(1, 0, "SELECCIONA MODO:");
+            LCD_String_xy(2, 0, "1:AZAR   2:SEGUIDOR");
+            LCD_String_xy(3, 0, "3:MIXTO  4:TIEMPO");
+            poner_volumen();
+            __delay_ms(50);
 
+            int paso_menu = 0;
             while (modo == 0 && boton_modo == 0) {
-                rand(); // Avanza la secuencia mientras está en reposo
-                apagar_leds(); prender_led(8); __delay_ms(150);
+                rand();
+                apagar_leds();
 
-                if (modo == 0 && boton_modo == 0) { apagar_leds(); prender_led(6); __delay_ms(150); }
-                if (modo == 0 && boton_modo == 0) { apagar_leds(); prender_led(4); __delay_ms(150); }
-                if (modo == 0 && boton_modo == 0) { apagar_leds(); prender_led(0); prender_led(2); __delay_ms(150); }
-                if (modo == 0 && boton_modo == 0) { apagar_leds(); prender_led(1); prender_led(3); __delay_ms(150); }
-                if (modo == 0 && boton_modo == 0) { apagar_leds(); prender_led(5); __delay_ms(150); }
-                if (modo == 0 && boton_modo == 0) { apagar_leds(); prender_led(7); __delay_ms(150); }
-                if (modo == 0 && boton_modo == 0) { apagar_leds(); prender_led(9); __delay_ms(150); }
+                switch (paso_menu) {
+                    case 0: poner_led(8, 1); break;
+                    case 1: poner_led(6, 1); break;
+                    case 2: poner_led(4, 1); break;
+                    case 3: poner_led(0, 1); poner_led(2, 1); poner_led(10, 1); break;
+                    case 4: poner_led(1, 1); poner_led(3, 1); poner_led(11, 1); break;
+                    case 5: poner_led(5, 1); break;
+                    case 6: poner_led(7, 1); break;
+                    case 7: poner_led(9, 1); break;
+                }
+
+                pausa_menu();
+                paso_menu++;
+                if (paso_menu > 7) paso_menu = 0;
             }
 
             apagar_leds();
         }
 
-        // Modo 1: 10 LEDs aleatorios con voz por zona
+        // Modo 1 azar
         if (modo == 1) {
             boton_modo = 0;
             apagar_leds();
             hay_led_viejo = 0;
+            espera = 0;
 
-            reproducir_mp3(9); // 0009.mp3 -> Audio de Modo 1
-            __delay_ms(2000);  // Espera 2 segundos a que termine el audio antes de prender el LED
+            LCD_Clear();
+            LCD_String_xy(2, 2, "MODO 1: AZAR");
+
+            reproducir_mp3(9);
+            __delay_ms(2000);
 
             while (modo == 1 && boton_modo == 0) {
 
@@ -307,25 +600,22 @@ void main(void) {
                 __delay_ms(150);
 
                 if (modo == 1 && boton_modo == 0) {
-                    prender_led(led_act);
+                    poner_led(led_act, 1);
                     decir_zona(led_act);
 
-                    int nivel_tiempo = racha / 10;
                     int tiempo_limite = 12000;
-
-                    if (nivel_tiempo == 0) { tiempo_limite = 12000; } // 12 segundos
-                    if (nivel_tiempo == 1) { tiempo_limite = 10000; } // 10 segundos
-                    if (nivel_tiempo == 2) { tiempo_limite = 9000; }  // 9 segundos
-                    if (nivel_tiempo > 2)  { tiempo_limite = 8000; }  // 8 segundos
+                    if (racha >= 10) tiempo_limite = 10000;
+                    if (racha >= 20) tiempo_limite = 9000;
+                    if (racha >= 30) tiempo_limite = 8000;
 
                     int contador_tiempo = 0;
                     int respondio = 0;
+                    int error_activo = 0;
 
                     while (respondio == 0 && modo == 1 && boton_modo == 0) {
-                        rand(); // Avanza la secuencia mientras espera respuesta
 
                         if (leer_boton(led_act) == 1) {
-                            apagar_led(led_act);
+                            poner_led(led_act, 0);
                             sonido_bien();
                             led_viejo = led_act;
                             hay_led_viejo = 1;
@@ -333,20 +623,36 @@ void main(void) {
                         }
 
                         int i = 0;
+                        int hay_error = 0;
                         while (i < 10) {
-                            int prendido = 0;
-                            if (i == led_act) { prendido = 1; }
-                            if (hay_led_viejo == 1 && i == led_viejo && leer_boton(led_viejo) == 1) { prendido = 1; }
-                            if (prendido == 0 && leer_boton(i) == 1) { sonido_mal(); }
+                            if (i == led_act || (hay_led_viejo == 1 && i == led_viejo)) {
+                            } else if (leer_boton(i) == 1) {
+                                hay_error = 1;
+                            }
                             i = i + 1;
+                        }
+
+                        if (hay_error == 1 && error_activo == 0) {
+                            sonido_mal();
+                            error_activo = 1;
+                        }
+                        if (hay_error == 0) {
+                            error_activo = 0;
                         }
 
                         __delay_ms(10);
                         contador_tiempo = contador_tiempo + 10;
+                        espera = espera + 1;
 
                         if (contador_tiempo >= tiempo_limite) {
                             sonido_mal();
                             contador_tiempo = 0;
+                        }
+
+                        if (espera >= 6000) {
+                            modo = 0;
+                            boton_modo = 1;
+                            racha = 0;
                         }
                     }
                 }
@@ -355,104 +661,313 @@ void main(void) {
             apagar_leds();
         }
 
-        // Modo 2: Escalado de parejas sin sonido de error
+        // Modo 2 seguidor
         if (modo == 2) {
             boton_modo = 0;
             apagar_leds();
-            hay_led_anterior = 0;
+            hay_led_viejo = 0;
+            espera = 0;
 
-            reproducir_mp3(10); // 0010.mp3 -> Audio de Modo 2
-            __delay_ms(2000);   // Espera 2 segundos a que termine el audio antes de prender el LED
+            LCD_Clear();
+            LCD_String_xy(2, 2, "MODO 2: SEGUIDOR");
+
+            reproducir_mp3(10);
+            __delay_ms(2000);
 
             if (modo == 2 && boton_modo == 0) {
                 led1 = rand() % 10;
-                prender_led(led1);
+                poner_led(led1, 1);
                 decir_zona(led1);
             }
 
             while (modo == 2 && boton_modo == 0) {
-                rand(); // Avanza la secuencia mientras espera el primer botón
 
                 if (leer_boton(led1) == 1) {
+                    espera = 0;
                     break;
                 }
 
                 int i = 0;
                 while (i < 10) {
-                    int es_led1 = 0;
-                    if (i == led1) { es_led1 = 1; }
-                    if (es_led1 == 0 && leer_boton(i) == 1) { racha = 0; }
+                    if (i == led1) {
+                    } else if (leer_boton(i) == 1) {
+                        racha = 0;
+                    }
                     i = i + 1;
+                }
+
+                __delay_ms(10);
+                espera = espera + 1;
+
+                if (espera >= 6000) {
+                    modo = 0;
+                    boton_modo = 1;
+                    racha = 0;
                 }
             }
 
             while (modo == 2 && boton_modo == 0) {
 
-                int repetido = 1;
-                while (repetido == 1) {
+                led2 = rand() % 10;
+                while (led2 == led1 || (hay_led_viejo == 1 && led2 == led_viejo)) {
                     led2 = rand() % 10;
-                    repetido = 0;
-                    if (led2 == led1) { repetido = 1; }
-                    if (hay_led_anterior == 1 && led2 == led_anterior) { repetido = 1; }
                 }
 
                 __delay_ms(150);
 
                 if (modo == 2 && boton_modo == 0) {
-                    prender_led(led2);
+                    poner_led(led2, 1);
                     decir_zona(led2);
 
-                    int nivel_tiempo = racha / 10;
-                    int tiempo_limite = 12000;
-
-                    if (nivel_tiempo == 0) { tiempo_limite = 12000; } // 12 segundos
-                    if (nivel_tiempo == 1) { tiempo_limite = 10000; } // 10 segundos
-                    if (nivel_tiempo == 2) { tiempo_limite = 9000; }  // 9 segundos
-                    if (nivel_tiempo > 2)  { tiempo_limite = 8000; }  // 8 segundos
+                    int tiempo_limite = 12000;// Niveles de juego ajustados a el usuario
+                    if (racha >= 10) tiempo_limite = 10000;
+                    if (racha >= 20) tiempo_limite = 9000;
+                    if (racha >= 30) tiempo_limite = 8000;
 
                     int contador_tiempo = 0;
                     int respondio = 0;
 
                     while (respondio == 0 && modo == 2 && boton_modo == 0) {
-                        rand(); // Avanza la secuencia mientras espera ambos botones
 
                         if (leer_boton(led1) == 1 && leer_boton(led2) == 1) {
-                            apagar_led(led1);
+                            poner_led(led1, 0);
                             sonido_bien();
 
-                            led_anterior = led1;
-                            hay_led_anterior = 1;
+                            led_viejo = led1;
+                            hay_led_viejo = 1;
                             led1 = led2;
 
-                            if (racha > 0 && racha % 10 == 0) {
-                                prender_led(led1);
-                            }
+                            if (racha == 10 || racha == 20 || racha == 30)
+                                poner_led(led1, 1);
 
                             respondio = 1;
                         }
 
                         int i = 0;
                         while (i < 10) {
-                            int permitido = 0;
-                            if (i == led1) { permitido = 1; }
-                            if (i == led2) { permitido = 1; }
-                            if (hay_led_anterior == 1 && i == led_anterior) { permitido = 1; }
-                            if (permitido == 0 && leer_boton(i) == 1) { racha = 0; }
+                            if (i == led1 || i == led2 || (hay_led_viejo == 1 && i == led_viejo)) {
+                            } else if (leer_boton(i) == 1) {
+                                racha = 0;
+                            }
                             i = i + 1;
                         }
 
                         __delay_ms(10);
                         contador_tiempo = contador_tiempo + 10;
+                        espera = espera + 1;
 
                         if (contador_tiempo >= tiempo_limite) {
                             racha = 0;
                             contador_tiempo = 0;
+                        }
+
+                        if (espera >= 6000) {
+                            modo = 0;
+                            boton_modo = 1;
+                            racha = 0;
                         }
                     }
                 }
             }
 
             apagar_leds();
+        }
+
+        // Modo 3 mixto
+        if (modo == 3) {
+            boton_modo = 0;
+            apagar_leds();
+            hay_led_viejo = 0;
+            espera = 0;
+
+            LCD_Clear();
+            LCD_String_xy(2, 3, "MODO 3: MIXTO");
+
+            reproducir_mp3(24);
+            __delay_ms(2000);
+
+            while (modo == 3 && boton_modo == 0) {
+
+                led_act = rand() % 12;
+                while (hay_led_viejo == 1 && led_act == led_viejo) {
+                    led_act = rand() % 12;
+                }
+
+                __delay_ms(150);
+
+                if (modo == 3 && boton_modo == 0) {
+                    poner_led(led_act, 1);
+                    decir_zona(led_act);
+
+                    int tiempo_limite = 12000;
+                    if (racha >= 10) tiempo_limite = 10000;
+                    if (racha >= 20) tiempo_limite = 9000;
+                    if (racha >= 30) tiempo_limite = 8000;
+
+                    int contador_tiempo = 0;
+                    int respondio = 0;
+                    int error_activo = 0;
+
+                    while (respondio == 0 && modo == 3 && boton_modo == 0) {
+
+                        if (leer_entrada(led_act) == 1) {
+                            poner_led(led_act, 0);
+                            sonido_bien();
+
+                            led_viejo = led_act;
+                            hay_led_viejo = 1;
+                            respondio = 1;
+                        }
+
+                        int i = 0;
+                        int hay_error = 0;
+                        while (i < 12) {
+                            if (i == led_act || (hay_led_viejo == 1 && i == led_viejo)) {
+                            } else if (leer_entrada(i) == 1) {
+                                hay_error = 1;
+                            }
+                            i = i + 1;
+                        }
+
+                        if (hay_error == 1 && error_activo == 0) {
+                            sonido_mal();
+                            error_activo = 1;
+                        }
+                        if (hay_error == 0) {
+                            error_activo = 0;
+                        }
+
+                        __delay_ms(10);
+                        contador_tiempo = contador_tiempo + 10;
+                        espera = espera + 1;
+
+                        if (contador_tiempo >= tiempo_limite) {
+                            sonido_mal();
+                            contador_tiempo = 0;
+                        }
+
+                        if (espera >= 6000) {
+                            modo = 0;
+                            boton_modo = 1;
+                            racha = 0;
+                        }
+                    }
+                }
+            }
+
+            apagar_leds();
+        }
+
+        // Modo 4 contrarreloj
+        if (modo == 4) {
+            boton_modo = 0;
+            apagar_leds();
+            espera = 0;
+            tiempo_actual = 0;
+
+            LCD_Clear();
+            LCD_String_xy(1, 0, "MODO 4: TIEMPO");
+            LCD_String_xy(3, 0, "RECORD:");
+            poner_record();
+
+            if (modo == 4 && boton_modo == 0) {
+                reproducir_mp3(13);
+                __delay_ms(2000);
+            }
+
+            if (modo == 4 && boton_modo == 0) {
+                reproducir_mp3(11);
+                __delay_ms(3000);
+            }
+
+            int mov = 0;// Num de Movimientos de la secuencia
+            hay_led_viejo = 0;
+            while (mov < 20 && modo == 4 && boton_modo == 0) {
+                led_act = rand() % 10;
+                while (hay_led_viejo == 1 && led_act == led_viejo) {
+                    led_act = rand() % 10;
+                }
+
+                poner_led(led_act, 1);
+                int respondio = 0;
+                int castigo = 0;
+
+                while (respondio == 0 && modo == 4 && boton_modo == 0) {
+
+                    if (leer_boton(led_act) == 1) {
+                        poner_led(led_act, 0);
+                        reproducir_mp3(1);
+                        led_viejo = led_act;
+                        hay_led_viejo = 1;
+                        espera = 0;
+                        respondio = 1;
+                    }
+
+                    int i = 0;
+                    int hay_error = 0;
+                    while (i < 10) {
+                        if (i == led_act || (hay_led_viejo == 1 && i == led_viejo)) {
+                        } else if (leer_boton(i) == 1) {
+                            hay_error = 1;
+                        }
+                        i = i + 1;
+                    }
+
+                    if (hay_error == 1 && castigo == 0) {
+                        reproducir_mp3(2);
+                        tiempo_actual = tiempo_actual + 150;
+                        castigo = 1;
+                    }
+                    if (hay_error == 0)
+                        castigo = 0;
+
+                    __delay_ms(10);
+                    espera = espera + 1;
+                    tiempo_actual = tiempo_actual + 1;
+
+                    if (espera >= 6000) {
+                        modo = 0;
+                        boton_modo = 1;
+                        racha = 0;
+                    }
+                }
+
+                __delay_ms(80);
+                mov = mov + 1;
+            }
+
+            apagar_leds();
+
+            if (modo == 4 && boton_modo == 0) {
+                __delay_ms(500);
+                LCD_Clear();
+
+                if (record_actual == 0 || tiempo_actual < record_actual) {
+                    guardar_record(tiempo_actual);
+
+                    LCD_String_xy(1, 3, "NUEVO RECORD!");
+                    LCD_String_xy(2, 0, "TU TIEMPO: ");
+                    poner_tiempo(2, 11, tiempo_actual);
+                    LCD_String_xy(3, 0, "RECORD:    ");
+                    poner_tiempo(3, 11, record_actual);
+
+                    reproducir_mp3(12);
+                    animacion_subir_nivel();
+                    __delay_ms(1500);
+                    reproducir_mp3(26);
+                    __delay_ms(2500);
+                } else {
+                    LCD_String_xy(1, 0, "TU TIEMPO:");
+                    poner_tiempo(2, 0, tiempo_actual);
+                    LCD_String_xy(3, 0, "RECORD:");
+                    poner_record();
+
+                    reproducir_mp3(3);
+                    __delay_ms(3500);
+                }
+
+                modo = 0;
+            }
         }
     }
 }
